@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Food Receipt AI</title>
+    <style>
+      :root {
+        --bg: #f4f4f9;
+        --card: #fff;
+        --accent: #4f46e5;
+        --text: #1e1e2f;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: "Segoe UI", system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .container {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 1.5rem;
+      }
+      h1 {
+        margin-bottom: 0.8rem;
+      }
+      .flash {
+        background: #d1fae5;
+        border: 1px solid #6ee7b7;
+        padding: 0.6rem 1rem;
+        border-radius: 8px;
+        margin-bottom: 1rem;
+      }
+
+      /* upload card */
+      .card {
+        background: var(--card);
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+        padding: 1.5rem;
+        margin-bottom: 1.5rem;
+      }
+      .card h2 {
+        margin-bottom: 0.8rem;
+        font-size: 1.15rem;
+      }
+      input[type="file"] {
+        margin-bottom: 0.6rem;
+      }
+      button,
+      .btn {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        padding: 0.55rem 1.2rem;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 0.95rem;
+      }
+      button:hover {
+        opacity: 0.9;
+      }
+
+      /* receipt list */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.5rem 0.6rem;
+        border-bottom: 1px solid #e5e5e5;
+      }
+      th {
+        background: #f0f0f5;
+      }
+
+      /* chat */
+      #chat-box {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        max-height: 320px;
+        overflow-y: auto;
+        margin-bottom: 0.8rem;
+        padding: 0.6rem;
+        background: #f9f9ff;
+        border-radius: 8px;
+      }
+      .msg {
+        padding: 0.5rem 0.8rem;
+        border-radius: 10px;
+        max-width: 80%;
+        word-wrap: break-word;
+      }
+      .msg.user {
+        background: var(--accent);
+        color: #fff;
+        align-self: flex-end;
+      }
+      .msg.bot {
+        background: #e8e8f0;
+        align-self: flex-start;
+      }
+      #chat-input {
+        flex: 1;
+        padding: 0.5rem;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        font-size: 0.95rem;
+      }
+      .chat-bar {
+        display: flex;
+        gap: 0.5rem;
+      }
+
+      /* extract preview */
+      .extract-preview {
+        background: #fffbe6;
+        border: 1px solid #fcd34d;
+        border-radius: 8px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        font-size: 0.85rem;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>Food Receipt AI</h1>
+
+      {% if flash %}
+      <div class="flash">{{ flash }}</div>
+      {% endif %}
+
+      <!-- Upload -->
+      <div class="card">
+        <h2>Upload Receipt</h2>
+        <form action="/upload" method="post" enctype="multipart/form-data">
+          <input
+            type="file"
+            name="file"
+            id="file-input"
+            accept="image/*"
+            required
+          /><br />
+          <button
+            type="submit"
+            id="upload-btn"
+            disabled
+            style="opacity: 0.5; cursor: not-allowed"
+          >
+            Upload &amp; Extract
+          </button>
+        </form>
+      </div>
+
+      {% if last_result %}
+      <div class="extract-preview">
+        <strong>Extraction Result:</strong><br />
+        Store: {{ last_result["store_name"] }}<br />
+        Date: {{ last_result["purchase_date"] or 'N/A' }}<br />
+        Items: {% for it in last_result["items"] %}{{ it["name"] }} (${{
+        it["total"] }}){% if not loop.last %}, {% endif %}{% endfor %}<br />
+        Total: ${{ last_result["total_amount"] }}
+      </div>
+      {% endif %}
+
+      <!-- Chat -->
+      <div class="card">
+        <h2>Ask about your food expenses</h2>
+        <div id="chat-box"></div>
+        <div class="chat-bar">
+          <input
+            id="chat-input"
+            type="text"
+            placeholder='e.g. "What food did I buy yesterday?"'
+          />
+          <button onclick="sendChat()">Send</button>
+        </div>
+      </div>
+
+      <!-- Receipt history -->
+      <div class="card">
+        <h2>Recent Receipts</h2>
+        {% if receipts %}
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Store</th>
+              <th>Date</th>
+              <th>Total</th>
+              <th>Items</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in receipts %}
+            <tr>
+              <td>{{ r.id }}</td>
+              <td>{{ r.store_name or '—' }}</td>
+              <td>{{ r.purchase_date or '—' }}</td>
+              <td>{{ r.currency }} {{ "%.2f"|format(r.total_amount or 0) }}</td>
+              <td style="font-size: 0.8rem">
+                {{ r.items_json[:80] }}{% if r.items_json and
+                r.items_json|length > 80 %}…{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p style="color: #888">No receipts yet — upload one above!</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <script>
+      // Enable upload button only when a file is selected
+      const fileInput = document.getElementById("file-input");
+      const uploadBtn = document.getElementById("upload-btn");
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files.length > 0) {
+          uploadBtn.disabled = false;
+          uploadBtn.style.opacity = "1";
+          uploadBtn.style.cursor = "pointer";
+        } else {
+          uploadBtn.disabled = true;
+          uploadBtn.style.opacity = ".5";
+          uploadBtn.style.cursor = "not-allowed";
+        }
+      });
+
+      async function sendChat() {
+        const input = document.getElementById("chat-input");
+        const box = document.getElementById("chat-box");
+        const q = input.value.trim();
+        if (!q) return;
+        box.innerHTML += `<div class="msg user">${q}</div>`;
+        input.value = "";
+        box.innerHTML += `<div class="msg bot" id="typing">Thinking…</div>`;
+        box.scrollTop = box.scrollHeight;
+        try {
+          const res = await fetch("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: q }),
+          });
+          let msg;
+          const ct = res.headers.get("content-type") || "";
+          if (ct.includes("application/json")) {
+            const data = await res.json();
+            msg = data.answer || "(no answer)";
+          } else {
+            msg = " Server error. Check API key / quota.";
+          }
+          document.getElementById("typing").innerText = msg;
+        } catch (e) {
+          document.getElementById("typing").innerText = "Error: " + e.message;
+        }
+        box.scrollTop = box.scrollHeight;
+      }
+      document.getElementById("chat-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") sendChat();
+      });
+    </script>
+  </body>
+</html>

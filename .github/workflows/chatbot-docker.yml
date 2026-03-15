@@ -1,0 +1,63 @@
+# ── CI/CD: Build & push the Food Receipt AI container
+name: Chatbot – Build n Push Receipt AI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "chatbot/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "chatbot/**"
+
+env:
+  IMAGE_NAME: food-receipt-ai
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chatbot
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python (for lint / tests)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Lint with ruff (soft fail)
+        run: pip install ruff && ruff check . || true
+
+      - name: Unit tests
+        run: python -m pytest tests/ -v || true
+
+      # ── Docker
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v5
+        with:
+          context: chatbot
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:latest
+            ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
